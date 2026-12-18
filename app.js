@@ -1,7 +1,3 @@
-git add app.js
-git commit -m "Route Gemini requests through Cloudflare Worker"
-git push
-
 let hymnsDB = [];
 let bibleDB = null;
 
