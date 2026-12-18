@@ -1,3 +1,7 @@
+git add app.js
+git commit -m "Route Gemini requests through Cloudflare Worker"
+git push
+
 let hymnsDB = [];
 let bibleDB = null;
 
@@ -28,6 +32,7 @@ const scriptureInput = document.getElementById("scriptureInput");
 const searchScriptureBtn = document.getElementById("searchScriptureBtn");
 
 function initApiKey() {
+  if (!apiKeyInput || !saveKeyBtn) return;
   const saved = localStorage.getItem("pct_gemini_api_key") || "";
   if (saved) apiKeyInput.value = saved;
   saveKeyBtn.addEventListener("click", () => {
@@ -180,14 +185,8 @@ function pickCandidates(queryText) {
 
 async function handleScriptureSearch() {
   const rawQuery = scriptureInput.value.trim();
-  const apiKey = (apiKeyInput.value || localStorage.getItem("pct_gemini_api_key") || "").trim();
-
   if (!rawQuery) {
     resultArea.innerHTML = `<div class="bg-white p-4 rounded-xl border border-rose-200 text-rose-700">請先輸入聖經經節（例如：路加福音 24:13-35）。</div>`;
-    return;
-  }
-  if (!apiKey) {
-    resultArea.innerHTML = `<div class="bg-white p-4 rounded-xl border border-amber-200 text-amber-800">請先在右上角輸入並儲存 Gemini API Key，才能進行經文語意配對。</div>`;
     return;
   }
 
@@ -220,7 +219,7 @@ ${compactList}
 
   try {
     const resp = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`,
+      "https://pct-hymn-proxy.redandwind.workers.dev",
       {
         method: "POST",
         headers: { "Content-Type": "application/json" },
