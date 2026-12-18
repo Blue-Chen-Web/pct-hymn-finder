@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PCT 新聖詩 (2009) 首數與經文配對查詢</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-stone-100 text-stone-800 min-h-screen">
+  <header class="bg-amber-900 text-amber-50 shadow">
+    <div class="max-w-5xl mx-auto px-4 py-4 flex flex-wrap items-center justify-between gap-3">
+      <div>
+        <h1 class="text-xl font-bold tracking-wide">台灣基督長老教會《新聖詩 (2009)》查詢與經文配對</h1>
+        <p class="text-xs text-amber-200 mt-0.5">首數直達查詢 × 聖經經文神學語意配對（GitHub Pages + Gemini API）</p>
+      </div>
+      <div class="flex items-center gap-2">
+        <input
+          id="apiKeyInput"
+          type="password"
+          placeholder="輸入 Gemini API Key"
+          class="px-3 py-1.5 rounded text-sm text-stone-900 bg-white w-52 focus:outline-none"
+        />
+        <button
+          id="saveKeyBtn"
+          type="button"
+          class="px-3 py-1.5 rounded text-sm font-medium bg-amber-600 hover:bg-amber-500 text-white cursor-pointer"
+        >
+          儲存金鑰
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-5xl mx-auto px-4 py-6 space-y-6">
+    <div id="statusBar" class="text-sm text-stone-600 bg-white px-4 py-2.5 rounded-lg border border-stone-200">
+      正在載入新聖詩資料庫...
+    </div>
+
+    <section class="grid grid-cols-1 md:grid-cols-2 gap-4">
+      <div class="bg-white p-5 rounded-xl shadow-sm border border-stone-200 space-y-3">
+        <label for="hymnNumInput" class="block font-bold text-stone-800">
+          一、首數查詢（輸入第幾首數字）
+        </label>
+        <div class="flex gap-2">
+          <input
+            id="hymnNumInput"
+            type="number"
+            min="1"
+            max="650"
+            placeholder="例如：3 或 166"
+            class="flex-1 px-3.5 py-2 border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-600"
+          />
+          <button
+            id="searchNumBtn"
+            type="button"
+            class="px-4 py-2 bg-amber-800 hover:bg-amber-700 text-white font-medium rounded-lg cursor-pointer"
+          >
+            查詢
+          </button>
+        </div>
+      </div>
+
+      <div class="bg-white p-5 rounded-xl shadow-sm border border-stone-200 space-y-3">
+        <label for="scriptureInput" class="block font-bold text-stone-800">
+          二、聖經經節配對（輸入經節，由 AI 篩選契合聖詩）
+        </label>
+        <div class="flex gap-2">
+          <input
+            id="scriptureInput"
+            type="text"
+            placeholder="例如：路加福音 24:13-35 或 約 3:16"
+            class="flex-1 px-3.5 py-2 border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-600"
+          />
+          <button
+            id="searchScriptureBtn"
+            type="button"
+            class="px-4 py-2 bg-emerald-700 hover:bg-emerald-600 text-white font-medium rounded-lg cursor-pointer"
+          >
+            配對聖詩
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <section id="resultArea" class="space-y-4"></section>
+  </main>
+
+  <script src="./app.js"></script>
+</body>
+</html>

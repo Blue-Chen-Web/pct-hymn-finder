@@ -1,0 +1,275 @@
+let hymnsDB = [];
+let bibleDB = null;
+
+const BOOK_ALIASES = {
+  "創": "創世記", "出": "出埃及記", "利": "利未記", "民": "民數記", "申": "申命記",
+  "書": "約書亞記", "士": "士師記", "得": "路得記", "撒上": "撒母耳記上", "撒下": "撒母耳記下",
+  "王上": "列王紀上", "王下": "列王紀下", "代上": "歷代志上", "代下": "歷代志下",
+  "拉": "以斯拉記", "尼": "尼希米記", "斯": "以斯帖記", "伯": "約伯記", "詩": "詩篇",
+  "箴": "箴言", "傳": "傳道書", "歌": "雅歌", "賽": "以賽亞書", "耶": "耶利米書",
+  "哀": "耶利米哀歌", "結": "以西結書", "但": "但以理書", "何": "何西阿書", "珥": "約珥書",
+  "摩": "阿摩司書", "俄": "俄巴底亞書", "拿": "約拿書", "彌": "彌迦書", "鴻": "那鴻書",
+  "哈": "哈巴谷書", "番": "西番雅書", "該": "哈該書", "亞": "撒迦利亞書", "瑪": "瑪拉基書",
+  "太": "馬太福音", "可": "馬可福音", "路": "路加福音", "約": "約翰福音", "徒": "使徒行傳",
+  "羅": "羅馬書", "林前": "哥林多前書", "林後": "哥林多後書", "加": "加拉太書",
+  "弗": "以弗所書", "腓": "腓立比書", "西": "歌羅西書", "帖前": "帖撒羅尼迦前書",
+  "帖後": "帖撒羅尼迦後書", "提前": "提摩太前書", "提後": "提摩太後書", "多": "提多書",
+  "門": "腓利門書", "來": "希伯來書", "雅": "雅各書", "彼前": "彼得前書", "彼後": "彼得後書",
+  "約一": "約翰一書", "約二": "約翰二書", "約三": "約翰三書", "猶": "猶大書", "啟": "啟示錄"
+};
+
+const statusBar = document.getElementById("statusBar");
+const resultArea = document.getElementById("resultArea");
+const apiKeyInput = document.getElementById("apiKeyInput");
+const saveKeyBtn = document.getElementById("saveKeyBtn");
+const hymnNumInput = document.getElementById("hymnNumInput");
+const searchNumBtn = document.getElementById("searchNumBtn");
+const scriptureInput = document.getElementById("scriptureInput");
+const searchScriptureBtn = document.getElementById("searchScriptureBtn");
+
+function initApiKey() {
+  const saved = localStorage.getItem("pct_gemini_api_key") || "";
+  if (saved) apiKeyInput.value = saved;
+  saveKeyBtn.addEventListener("click", () => {
+    const val = apiKeyInput.value.trim();
+    localStorage.setItem("pct_gemini_api_key", val);
+    statusBar.textContent = val
+      ? "Gemini API Key 已儲存至本機瀏覽器。"
+      : "已清除本機儲存的 Gemini API Key。";
+  });
+}
+
+async function loadDatabases() {
+  try {
+    const hRes = await fetch("./data/hymns.json");
+    if (!hRes.ok) throw new Error("找不到 ./data/hymns.json");
+    hymnsDB = await hRes.json();
+
+    try {
+      const bRes = await fetch("./data/bible.json");
+      if (bRes.ok) bibleDB = await bRes.json();
+    } catch (_) {
+      bibleDB = null;
+    }
+
+    statusBar.textContent = `已載入 ${hymnsDB.length} 首新聖詩資料${bibleDB ? "，並已掛載本機聖經資料庫。" : "（未掛載 bible.json，將由 Gemini 依經節脈絡進行神學配對）。"}`;
+  } catch (err) {
+    statusBar.textContent = `資料庫載入失敗：${err.message}。若在本機直接開檔遇到 CORS，請使用本機伺服器或部署至 GitHub Pages。`;
+  }
+}
+
+function lookupVerseText(rawInput) {
+  const cleaned = rawInput.trim();
+  const match = cleaned.match(/^([^\d\s]+)\s*(\d+):(\d+)(?:\s*[-–~]\s*(\d+))?$/);
+  if (!match || !bibleDB) {
+    return { ref: cleaned, text: "" };
+  }
+  const [, rawBook, chap, vStart, vEnd] = match;
+  const book = BOOK_ALIASES[rawBook] || rawBook;
+  const chapterObj = bibleDB[book]?.[chap];
+  if (!chapterObj) {
+    return { ref: `${book} ${chap}:${vStart}${vEnd ? "-" + vEnd : ""}`, text: "" };
+  }
+  const start = parseInt(vStart, 10);
+  const end = vEnd ? parseInt(vEnd, 10) : start;
+  const lines = [];
+  for (let v = start; v <= end; v++) {
+    if (chapterObj[String(v)]) lines.push(`${v}. ${chapterObj[String(v)]}`);
+  }
+  return {
+    ref: `${book} ${chap}:${start}${end > start ? "-" + end : ""}`,
+    text: lines.join("\n")
+  };
+}
+
+function escapeHtml(str) {
+  return String(str || "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function renderHymnCard(hymn, reasonText = "") {
+  return `
+    <article class="bg-white p-5 rounded-xl shadow-sm border border-stone-200 space-y-4">
+      <div class="flex flex-wrap items-baseline justify-between gap-2 border-b border-stone-100 pb-3">
+        <div>
+          <span class="inline-block bg-amber-100 text-amber-900 font-bold px-2.5 py-0.5 rounded mr-2">
+            第 ${escapeHtml(hymn.pno || hymn.id)} 首
+          </span>
+          <span class="text-lg font-bold text-stone-900">${escapeHtml(hymn.title)}</span>
+          ${hymn.original_title ? `<span class="text-sm text-stone-500 ml-2">${escapeHtml(hymn.original_title)}</span>` : ""}
+        </div>
+        <div class="text-xs text-stone-500">
+          ${escapeHtml(hymn.catalog || "")}${hymn.subcatalog ? " / " + escapeHtml(hymn.subcatalog) : ""}
+        </div>
+      </div>
+
+      ${reasonText ? `
+        <div class="bg-emerald-50 border border-emerald-200 text-emerald-950 p-3 rounded-lg text-sm">
+          <span class="font-bold">經文配對說明：</span>${escapeHtml(reasonText)}
+        </div>
+      ` : ""}
+
+      <div class="text-xs text-stone-600 flex flex-wrap gap-x-4 gap-y-1">
+        ${hymn.tune ? `<span>調名：${escapeHtml(hymn.tune)}</span>` : ""}
+        ${hymn.metric ? `<span>韻律：${escapeHtml(hymn.metric)}</span>` : ""}
+        ${hymn.scripture_ref ? `<span>網站參考經文：${escapeHtml(hymn.scripture_ref)}</span>` : ""}
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
+        <div class="bg-stone-50 p-3.5 rounded-lg">
+          <div class="font-bold text-amber-900 mb-1.5">台語歌詞</div>
+          <pre class="whitespace-pre-wrap font-sans leading-relaxed text-stone-800">${escapeHtml(hymn.taiwanese || "（無台語歌詞資料）")}</pre>
+        </div>
+        <div class="bg-stone-50 p-3.5 rounded-lg">
+          <div class="font-bold text-amber-900 mb-1.5">華語歌詞</div>
+          <pre class="whitespace-pre-wrap font-sans leading-relaxed text-stone-800">${escapeHtml(hymn.mandarin || "（無華語歌詞資料）")}</pre>
+        </div>
+      </div>
+
+      ${hymn.intro ? `
+        <div class="text-sm text-stone-700 bg-amber-50/60 p-3.5 rounded-lg border border-amber-100">
+          <div class="font-bold text-stone-800 mb-1">聖詩簡介</div>
+          <p class="whitespace-pre-line leading-relaxed">${escapeHtml(hymn.intro)}</p>
+        </div>
+      ` : ""}
+    </article>
+  `;
+}
+
+function handleNumberSearch() {
+  const num = parseInt(hymnNumInput.value, 10);
+  if (!num || num < 1) {
+    resultArea.innerHTML = `<div class="bg-white p-4 rounded-xl border border-rose-200 text-rose-700">請輸入有效的聖詩首數（例如 1 到 650）。</div>`;
+    return;
+  }
+  const found = hymnsDB.find(h => Number(h.id) === num || parseInt(h.pno, 10) === num);
+  if (!found) {
+    resultArea.innerHTML = `<div class="bg-white p-4 rounded-xl border border-amber-200 text-amber-800">找不到第 ${num} 首的資料。</div>`;
+    return;
+  }
+  resultArea.innerHTML = renderHymnCard(found);
+}
+
+function pickCandidates(queryText) {
+  const clean = queryText.replace(/[，。；：「」『』、？！\s\d\.]/g, "");
+  const bigrams = new Set();
+  for (let i = 0; i < clean.length - 1; i++) {
+    bigrams.add(clean.slice(i, i + 2));
+  }
+  const bookGuess = queryText.split(/\s+/)[0] || "";
+  const fullBook = BOOK_ALIASES[bookGuess] || bookGuess;
+
+  return hymnsDB
+    .map(h => {
+      let score = 0;
+      const refAndMeta = `${h.scripture_ref || ""} ${h.catalog || ""} ${h.subcatalog || ""}`;
+      if (fullBook && refAndMeta.includes(fullBook.slice(0, 2))) score += 20;
+      const corpus = `${h.title} ${h.mandarin || ""} ${h.taiwanese || ""} ${h.intro || ""} ${refAndMeta}`;
+      for (const bg of bigrams) {
+        if (corpus.includes(bg)) score += 1;
+      }
+      return { h, score };
+    })
+    .sort((a, b) => b.score - a.score)
+    .slice(0, 30)
+    .map(x => x.h);
+}
+
+async function handleScriptureSearch() {
+  const rawQuery = scriptureInput.value.trim();
+  const apiKey = (apiKeyInput.value || localStorage.getItem("pct_gemini_api_key") || "").trim();
+
+  if (!rawQuery) {
+    resultArea.innerHTML = `<div class="bg-white p-4 rounded-xl border border-rose-200 text-rose-700">請先輸入聖經經節（例如：路加福音 24:13-35）。</div>`;
+    return;
+  }
+  if (!apiKey) {
+    resultArea.innerHTML = `<div class="bg-white p-4 rounded-xl border border-amber-200 text-amber-800">請先在右上角輸入並儲存 Gemini API Key，才能進行經文語意配對。</div>`;
+    return;
+  }
+
+  const verseInfo = lookupVerseText(rawQuery);
+  const candidates = pickCandidates(`${verseInfo.ref} ${verseInfo.text}`);
+
+  resultArea.innerHTML = `
+    <div class="bg-white p-5 rounded-xl border border-stone-200 space-y-2">
+      <div class="font-bold text-stone-900">查詢經節：${escapeHtml(verseInfo.ref)}</div>
+      ${verseInfo.text ? `<pre class="whitespace-pre-wrap font-sans text-sm text-stone-700 bg-stone-50 p-3 rounded-lg">${escapeHtml(verseInfo.text)}</pre>` : ""}
+      <div class="text-sm text-emerald-800 pt-1">正在透過 Gemini 進行經文脈絡與新聖詩語意配對...</div>
+    </div>
+  `;
+
+  const compactList = candidates.map(h =>
+    `ID:${h.id} | 首數:${h.pno || h.id} | 歌名:${h.title} | 分類:${h.catalog || ""}/${h.subcatalog || ""} | 參考經文:${h.scripture_ref || ""} | 華語:${(h.mandarin || "").replace(/\n+/g, " / ").slice(0, 180)} | 簡介:${(h.intro || "").replace(/\n+/g, " ").slice(0, 140)}`
+  ).join("\n");
+
+  const prompt = `你是熟悉台灣基督長老教會《新聖詩 (2009)》與禮拜神學的助手。
+請針對目標經節，從下方候選新聖詩清單中選出最適合的 4 首聖詩。
+若目標經節未附經文全文，請依據該經節的聖經內容與神學脈絡進行配對。
+
+目標經節：${verseInfo.ref}
+經文內容：${verseInfo.text || "（請依該經節內容與脈絡比對）"}
+
+候選聖詩清單：
+${compactList}
+
+請回傳 JSON 陣列，每筆包含 "id"（數字）與 "reason"（繁體中文說明這首聖詩與經文的契合點，約 50-80 字）。`;
+
+  try {
+    const resp = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: prompt }] }],
+          generationConfig: {
+            temperature: 0.3,
+            responseMimeType: "application/json"
+          }
+        })
+      }
+    );
+    const json = await resp.json();
+    if (!resp.ok) {
+      throw new Error(json.error?.message || `HTTP ${resp.status}`);
+    }
+    const textOut = json.candidates?.[0]?.content?.parts?.[0]?.text || "[]";
+    const picks = JSON.parse(textOut);
+
+    const verseBanner = `
+      <div class="bg-white p-5 rounded-xl border border-stone-200 space-y-2">
+        <div class="font-bold text-stone-900">經節：${escapeHtml(verseInfo.ref)}</div>
+        ${verseInfo.text ? `<pre class="whitespace-pre-wrap font-sans text-sm text-stone-700 bg-stone-50 p-3 rounded-lg">${escapeHtml(verseInfo.text)}</pre>` : ""}
+      </div>
+    `;
+
+    const cardsHtml = picks
+      .map(p => {
+        const matchHymn = hymnsDB.find(h => Number(h.id) === Number(p.id));
+        return matchHymn ? renderHymnCard(matchHymn, p.reason || "") : "";
+      })
+      .filter(Boolean)
+      .join("");
+
+    resultArea.innerHTML = verseBanner + (cardsHtml || `<div class="bg-white p-4 rounded-xl border border-stone-200">未取得可對應的聖詩結果。</div>`);
+  } catch (err) {
+    resultArea.innerHTML = `<div class="bg-white p-4 rounded-xl border border-rose-200 text-rose-700">Gemini 配對失敗：${escapeHtml(err.message)}</div>`;
+  }
+}
+
+initApiKey();
+loadDatabases();
+
+searchNumBtn.addEventListener("click", handleNumberSearch);
+hymnNumInput.addEventListener("keydown", e => {
+  if (e.key === "Enter") handleNumberSearch();
+});
+
+searchScriptureBtn.addEventListener("click", handleScriptureSearch);
+scriptureInput.addEventListener("keydown", e => {
+  if (e.key === "Enter") handleScriptureSearch();
+});
