@@ -50,19 +50,36 @@
           二、聖經經節配對（輸入經節，由 AI 篩選契合聖詩）
         </label>
         <div class="flex gap-2">
-          <input
-            id="scriptureInput"
-            type="text"
-            placeholder="例如：路加福音 24:13-35 或 約 3:16"
-            class="flex-1 px-3.5 py-2 border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-600"
-          />
-          <button
-            id="searchScriptureBtn"
-            type="button"
-            class="px-4 py-2 bg-emerald-700 hover:bg-emerald-600 text-white font-medium rounded-lg cursor-pointer"
-          >
-            配對聖詩
-          </button>
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 mb-3">
+  <select id="bookSelect" class="px-3 py-2 rounded-lg border border-stone-300 bg-white text-sm text-stone-900">
+    <option value="">選擇書卷</option>
+  </select>
+  <select id="chapterSelect" class="px-3 py-2 rounded-lg border border-stone-300 bg-white text-sm text-stone-900">
+    <option value="1">第 1 章</option>
+  </select>
+  <select id="verseStartSelect" class="px-3 py-2 rounded-lg border border-stone-300 bg-white text-sm text-stone-900">
+    <option value="1">起：第 1 節</option>
+  </select>
+  <select id="verseEndSelect" class="px-3 py-2 rounded-lg border border-stone-300 bg-white text-sm text-stone-900">
+    <option value="1">迄：第 1 節</option>
+  </select>
+</div>
+<div class="flex gap-2">
+  <input
+    id="scriptureInput"
+    type="text"
+    readonly
+    placeholder="已選經節（例如：路加福音 24:13-35）"
+    class="flex-1 px-3 py-2 rounded-lg border border-stone-200 bg-stone-50 text-sm text-stone-700"
+  />
+  <button
+    id="searchScriptureBtn"
+    type="button"
+    class="px-4 py-2 rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white text-sm font-medium cursor-pointer"
+  >
+    配對聖詩
+  </button>
+</div>
         </div>
       </div>
     </section>

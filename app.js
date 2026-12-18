@@ -91,7 +91,7 @@ function escapeHtml(str) {
     .replace(/"/g, "&quot;");
 }
 
-function renderHymnCard(hymn, reasonText = "") {
+function renderHymnCard(hymn, reasonText = "", matchPercent = null) {
   return `
     <article class="bg-white p-5 rounded-xl shadow-sm border border-stone-200 space-y-4">
       <div class="flex flex-wrap items-baseline justify-between gap-2 border-b border-stone-100 pb-3">
@@ -105,6 +105,7 @@ function renderHymnCard(hymn, reasonText = "") {
         <div class="text-xs text-stone-500">
           ${escapeHtml(hymn.catalog || "")}${hymn.subcatalog ? " / " + escapeHtml(hymn.subcatalog) : ""}
         </div>
+        ${matchPercent !== null ? `<span class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800">合適度 ${matchPercent}%</span>` : ""}
       </div>
 
       ${reasonText ? `
@@ -241,10 +242,15 @@ ${compactList}
       </div>
     `;
 
+    const candidateScoresMap = new Map(
+      candidates.map((h, idx) => [Number(h.id), Math.max(1, candidates.length - idx)])
+    );
     const cardsHtml = picks
-      .map(p => {
+      .map((p, idx) => {
         const matchHymn = hymnsDB.find(h => Number(h.id) === Number(p.id));
-        return matchHymn ? renderHymnCard(matchHymn, p.reason || "") : "";
+        if (!matchHymn) return "";
+        const pct = computeAdjustedMatchPercent(matchHymn, idx, candidateScoresMap, false);
+        return renderHymnCard(matchHymn, p.reason || "", pct);
       })
       .filter(Boolean)
       .join("");
@@ -255,8 +261,148 @@ ${compactList}
   }
 }
 
+
+const BIBLE_CHAPTER_COUNTS = [
+  ["創世記", 50], ["出埃及記", 40], ["利未記", 27], ["民數記", 36], ["申命記", 34],
+  ["約書亞記", 24], ["士師記", 21], ["路得記", 4], ["撒母耳記上", 31], ["撒母耳記下", 24],
+  ["列王紀上", 22], ["列王紀下", 25], ["歷代志上", 29], ["歷代志下", 36], ["以斯拉記", 10],
+  ["尼希米記", 13], ["以斯帖記", 10], ["約伯記", 42], ["詩篇", 150], ["箴言", 31],
+  ["傳道書", 12], ["雅歌", 8], ["以賽亞書", 66], ["耶利米書", 52], ["耶利米哀歌", 5],
+  ["以西結書", 48], ["但以理書", 12], ["何西阿書", 14], ["珥珥書", 3], ["阿摩司書", 9],
+  ["俄巴底亞書", 1], ["約拿書", 4], ["彌迦書", 7], ["那鴻書", 3], ["哈巴谷書", 3],
+  ["西番雅書", 3], ["哈該書", 2], ["撒迦利亞書", 14], ["瑪拉基書", 4],
+  ["馬太福音", 28], ["馬可福音", 16], ["路加福音", 24], ["約翰福音", 21], ["使徒行傳", 28],
+  ["羅馬書", 16], ["哥林多前書", 16], ["哥林多後書", 13], ["加拉太書", 6], ["以弗所書", 6],
+  ["腓立比書", 4], ["歌羅西書", 4], ["帖撒羅尼迦前書", 5], ["帖撒羅尼迦後書", 3],
+  ["提摩太前書", 6], ["提摩太後書", 4], ["提多書", 3], ["腓利門書", 1], ["希伯來書", 13],
+  ["雅各書", 5], ["彼得前書", 5], ["彼得後書", 3], ["約翰一書", 5], ["約翰二書", 1],
+  ["約翰三書", 1], ["猶大書", 1], ["啟示錄", 22]
+];
+
+const bookSelect = document.getElementById("bookSelect");
+const chapterSelect = document.getElementById("chapterSelect");
+const verseStartSelect = document.getElementById("verseStartSelect");
+const verseEndSelect = document.getElementById("verseEndSelect");
+
+function getMaxVerseCount(bookName, chapterNum) {
+  const chData = bibleDB?.[bookName]?.[String(chapterNum)];
+  if (chData && typeof chData === "object") {
+    const nums = Object.keys(chData).map(Number).filter(n => !Number.isNaN(n));
+    if (nums.length) return Math.max(...nums);
+  }
+  return 60;
+}
+
+function populateVerseDropdowns(bookName, chapterNum, keepStart = 1) {
+  if (!verseStartSelect || !verseEndSelect) return;
+  const maxVerse = getMaxVerseCount(bookName, chapterNum);
+  const startVal = Math.min(Math.max(1, Number(keepStart) || 1), maxVerse);
+
+  verseStartSelect.innerHTML = Array.from({ length: maxVerse }, (_, i) => {
+    const v = i + 1;
+    return `<option value="${v}" ${v === startVal ? "selected" : ""}>起：第 ${v} 節</option>`;
+  }).join("");
+
+  syncEndVerseDropdown(startVal);
+}
+
+function syncEndVerseDropdown(preferredEnd = null) {
+  if (!verseStartSelect || !verseEndSelect) return;
+  const startVal = Number(verseStartSelect.value) || 1;
+  const maxVerse = verseStartSelect.options.length || 60;
+  const targetEnd = preferredEnd !== null
+    ? Math.max(startVal, Math.min(Number(preferredEnd), maxVerse))
+    : startVal;
+
+  verseEndSelect.innerHTML = Array.from({ length: maxVerse - startVal + 1 }, (_, i) => {
+    const v = startVal + i;
+    return `<option value="${v}" ${v === targetEnd ? "selected" : ""}>迄：第 ${v} 節</option>`;
+  }).join("");
+  syncScriptureInputPreview();
+}
+
+function populateChapters(bookName, selectedChapter = 1) {
+  if (!chapterSelect) return;
+  const found = BIBLE_CHAPTER_COUNTS.find(([name]) => name === bookName);
+  const chapterCount = found ? found[1] : 1;
+
+  chapterSelect.innerHTML = Array.from({ length: chapterCount }, (_, i) => {
+    const ch = i + 1;
+    return `<option value="${ch}" ${ch === selectedChapter ? "selected" : ""}>第 ${ch} 章</option>`;
+  }).join("");
+  chapterSelect.value = String(selectedChapter);
+  populateVerseDropdowns(bookName, selectedChapter, 1);
+}
+
+function syncScriptureInputPreview() {
+  if (!bookSelect || !chapterSelect || !verseStartSelect || !verseEndSelect || !scriptureInput) return;
+  const book = bookSelect.value;
+  if (!book) {
+    scriptureInput.value = "";
+    return;
+  }
+  const ch = chapterSelect.value || "1";
+  const startV = verseStartSelect.value || "1";
+  const endV = verseEndSelect.value || startV;
+  scriptureInput.value = startV === endV
+    ? `${book} ${ch}:${startV}`
+    : `${book} ${ch}:${startV}-${endV}`;
+}
+
+function initScriptureSelectors() {
+  if (!bookSelect) return;
+  const otHtml = BIBLE_CHAPTER_COUNTS.slice(0, 39)
+    .map(([name]) => `<option value="${name}">${name}</option>`)
+    .join("");
+  const ntHtml = BIBLE_CHAPTER_COUNTS.slice(39)
+    .map(([name]) => `<option value="${name}">${name}</option>`)
+    .join("");
+
+  bookSelect.innerHTML = `
+    <option value="">選擇書卷</option>
+    <optgroup label="舊約">${otHtml}</optgroup>
+    <optgroup label="新約">${ntHtml}</optgroup>
+  `;
+
+  bookSelect.addEventListener("change", () => {
+    const book = bookSelect.value;
+    if (!book) {
+      scriptureInput.value = "";
+      return;
+    }
+    populateChapters(book, 1);
+    syncScriptureInputPreview();
+  });
+
+  chapterSelect?.addEventListener("change", () => {
+    populateVerseDropdowns(bookSelect.value, Number(chapterSelect.value) || 1, 1);
+    syncScriptureInputPreview();
+  });
+
+  verseStartSelect?.addEventListener("change", () => {
+    const prevEnd = Number(verseEndSelect?.value) || Number(verseStartSelect.value);
+    syncEndVerseDropdown(prevEnd);
+  });
+
+  verseEndSelect?.addEventListener("change", syncScriptureInputPreview);
+}
+
+function computeAdjustedMatchPercent(hymn, rankIndex, candidateScoresMap, isFallback = false) {
+  const rawScore = candidateScoresMap.get(Number(hymn.id)) || 0;
+  const maxScore = Math.max(1, ...candidateScoresMap.values());
+  const localRatio = Math.min(1, rawScore / maxScore);
+
+  if (isFallback) {
+    return Math.round(45 + localRatio * 37);
+  }
+
+  const rankBase = [96, 91, 86, 81][rankIndex] ?? Math.max(60, 78 - rankIndex * 4);
+  const scoreAdjustment = Math.round((localRatio - 0.5) * 14);
+  return Math.max(50, Math.min(99, rankBase + scoreAdjustment));
+}
+
 initApiKey();
-loadDatabases();
+loadDatabases().then(() => initScriptureSelectors());
 
 searchNumBtn.addEventListener("click", handleNumberSearch);
 hymnNumInput.addEventListener("keydown", e => {
