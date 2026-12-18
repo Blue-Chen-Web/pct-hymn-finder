@@ -222,7 +222,6 @@ ${compactList}
         body: JSON.stringify({
           contents: [{ parts: [{ text: prompt }] }],
           generationConfig: {
-            temperature: 0.3,
             responseMimeType: "application/json"
           }
         })
