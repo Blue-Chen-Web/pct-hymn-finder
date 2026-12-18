@@ -257,7 +257,31 @@ ${compactList}
 
     resultArea.innerHTML = verseBanner + (cardsHtml || `<div class="bg-white p-4 rounded-xl border border-stone-200">未取得可對應的聖詩結果。</div>`);
   } catch (err) {
-    resultArea.innerHTML = `<div class="bg-white p-4 rounded-xl border border-rose-200 text-rose-700">Gemini 配對失敗：${escapeHtml(err.message)}</div>`;
+    const msg = err?.message || "";
+    const is503 = err?.status === 503 || /503|high demand|overloaded|unavailable/i.test(msg);
+    if (is503 && Array.isArray(candidates) && candidates.length > 0) {
+      const candidateScoresMap = new Map(
+        candidates.map((h, idx) => [Number(h.id), Math.max(1, candidates.length - idx)])
+      );
+      const fallbackCards = candidates
+        .slice(0, 8)
+        .map((h, idx) =>
+          renderHymnCard(
+            h,
+            "Gemini 目前高負載（503），此為本機參考經文與字詞初篩結果。",
+            computeAdjustedMatchPercent(h, idx, candidateScoresMap, true)
+          )
+        )
+        .join("");
+      const fallbackBanner = `
+        <div class="bg-amber-50 p-4 rounded-xl border border-amber-300 text-amber-900 mb-4 text-sm">
+          AI 配對暫時壅塞（503），已自動改用本機候選清單（顯示前 8 首）。
+        </div>
+      `;
+      resultArea.innerHTML = (typeof verseBanner === "string" ? verseBanner : "") + fallbackBanner + fallbackCards;
+      return;
+    }
+    resultArea.innerHTML = `<div class="bg-white p-4 rounded-xl border border-rose-200 text-rose-700">Gemini 配對失敗：${escapeHtml(msg)}</div>`;
   }
 }
 
